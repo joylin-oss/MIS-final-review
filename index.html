@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>MIS 期末學習網站</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <button id="menu-toggle" class="menu-toggle" aria-label="開啟課程目錄" aria-controls="side" aria-expanded="false">☰</button>
+    <a href="#home" class="brand"><span class="brand-icon" aria-hidden="true">M</span><span>MIS<span class="brand-sub">期末複習</span></span></a>
+    <nav aria-label="主要導覽"><a href="#home">課程總覽</a><a href="#report">弱點清單 <span id="weak-count"></span></a><a href="#mock">模擬考</a></nav>
+  </div>
+</header>
+<div class="layout"><aside id="side" aria-label="課程目錄"></aside><main id="main"></main></div>
+<div id="palette" class="palette" role="toolbar" aria-label="螢光筆顏色" hidden><button type="button" data-color="yellow" class="hl-yellow" aria-label="黃色"></button><button type="button" data-color="green" class="hl-green" aria-label="綠色"></button><button type="button" data-color="pink" class="hl-pink" aria-label="粉紅色"></button><button type="button" data-color="blue" class="hl-blue" aria-label="淺藍色"></button></div>
+<script>window.UNITS=[];window.MOCK=[];</script>
+<script src="u1.js"></script><script src="u2.js"></script><script src="u3.js"></script><script src="u4.js"></script>
+<script src="u5.js"></script><script src="u6.js"></script><script src="u7.js"></script><script src="u8.js"></script>
+<script src="mock.js"></script><script src="study-data.js"></script><script src="study-guide.js"></script><script src="course-content.js"></script><script src="app.js"></script>
+</body>
+</html>
