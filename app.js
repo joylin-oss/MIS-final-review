@@ -263,7 +263,7 @@ function renderHighlights(root) {
         if(right<=left) return;
         if(left>pos) frag.append(node.data.slice(pos,left));
         const mark=document.createElement('mark'); mark.dataset.mark=h.id; mark.className='hl-'+h.color+(h.comment?' has-comment':'');
-        mark.title=h.comment?'留言：'+h.comment:'點擊編輯或移除標記'; mark.textContent=node.data.slice(left,right); frag.append(mark); pos=right;
+        if(!h.comment) mark.title='點擊編輯或移除標記'; mark.textContent=node.data.slice(left,right); frag.append(mark); pos=right;
       });
       if(pos<length) frag.append(node.data.slice(pos)); node.replaceWith(frag);
     });
@@ -301,7 +301,7 @@ palette.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
     ...(h.start<start?[cut(h,h.start,start)]:[]), ...(h.end>end?[cut(h,end,h.end)]:[])
   ]).concat({id,start,end,color:b.dataset.color,quote,prefix:text.slice(Math.max(0,start-20),start),suffix:text.slice(end,end+20)});
   save(); window.getSelection().removeAllRanges(); renderHighlights(main); hidePalette(); nav(...navState);
-  if(b.dataset.color==='comment') { const m=main.querySelector(`mark[data-mark="${id}"]`); if(m) openPop(m); }
+  if(b.dataset.color==='comment') { const m=main.querySelector(`mark[data-mark="${id}"]`); if(m) openPop(m,'edit'); }
 }));
 // Comment popover (private notes attached to marked text)
 const pop=document.createElement('div'); pop.id='comment-pop'; pop.className='comment-pop'; pop.hidden=true; document.body.append(pop);
@@ -313,22 +313,51 @@ function closePop(cancel) {
   }
   popState=null; pop.hidden=true;
 }
-function openPop(mark) {
-  const key=mark.closest('[data-hl]').dataset.hl, id=mark.dataset.mark, hs=marksOf(key,id);
-  if(!hs.length) return;
-  const h=hs[0]; closePop(true);
-  popState={key,id,isNew:h.color==='comment'&&!h.comment};
-  const quote=h.quote||'';
-  pop.innerHTML=`<div class="pop-quote">${e(quote.length>60?quote.slice(0,60)+'…':quote)}</div><textarea rows="3" placeholder="寫下你的留言（只有你看得到）">${e(h.comment||'')}</textarea><div class="pop-actions"><button type="button" class="btn" data-a="save">儲存</button><button type="button" class="btn alt" data-a="remove">移除標記</button><button type="button" class="btn alt" data-a="close">關閉</button></div>`;
-  pop.hidden=false;
-  const rect=mark.getBoundingClientRect();
+function placePop(mark) {
+  const rect=(mark.getClientRects()[0]||mark.getBoundingClientRect());
   pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,rect.left))+'px';
   pop.style.top=(rect.bottom+pop.offsetHeight+16<innerHeight?rect.bottom+8:Math.max(8,rect.top-pop.offsetHeight-8))+'px';
-  pop.querySelector('textarea').focus();
 }
+// mode 'view': read-only card shown on hover (pencil icon switches to edit); mode 'edit': textarea
+function openPop(mark,mode,pinned) {
+  const key=mark.closest('[data-hl]').dataset.hl, id=mark.dataset.mark, hs=marksOf(key,id);
+  if(!hs.length) return;
+  const h=hs[0];
+  if(!h.comment) mode='edit';
+  closePop(true);
+  popState={key,id,isNew:h.color==='comment'&&!h.comment,mode,pinned:!!pinned};
+  const quote=h.quote||'', q=`<div class="pop-quote">${e(quote.length>60?quote.slice(0,60)+'…':quote)}</div>`;
+  pop.classList.toggle('is-view',mode==='view');
+  if(mode==='view') {
+    pop.innerHTML=`<button type="button" class="pop-edit" data-a="edit" title="編輯留言" aria-label="編輯留言">✎</button>${q}<div class="pop-text">${e(h.comment)}</div>`;
+  } else {
+    pop.innerHTML=`${q}<textarea rows="3" placeholder="寫下你的留言（只有你看得到）">${e(h.comment||'')}</textarea><div class="pop-actions"><button type="button" class="btn" data-a="save">儲存</button><button type="button" class="btn alt" data-a="remove">移除標記</button><button type="button" class="btn alt" data-a="close">關閉</button></div>`;
+  }
+  pop.hidden=false; placePop(mark);
+  if(mode==='edit') pop.querySelector('textarea').focus();
+}
+// hover on a commented mark shows its comment automatically
+let popHideTimer=null;
+const cancelPopHide=()=>{ clearTimeout(popHideTimer); popHideTimer=null; };
+const schedulePopHide=()=>{ cancelPopHide(); popHideTimer=setTimeout(()=>{ if(popState&&popState.mode==='view'&&!popState.pinned) closePop(false); },250); };
+main.addEventListener('mouseover',event=>{
+  const mark=event.target.closest('mark.has-comment[data-mark]');
+  if(!mark||event.buttons||!window.getSelection().isCollapsed) return;
+  if(window.UserTools&&UserTools.isEditing()) return;
+  if(popState&&popState.mode==='edit') return;
+  cancelPopHide();
+  if(popState&&popState.id===mark.dataset.mark) return;
+  openPop(mark,'view',false);
+});
+main.addEventListener('mouseout',event=>{
+  if(event.target.closest&&event.target.closest('mark.has-comment[data-mark]')) schedulePopHide();
+});
+pop.addEventListener('mouseenter',cancelPopHide);
+pop.addEventListener('mouseleave',()=>{ if(popState&&popState.mode==='view') schedulePopHide(); });
 pop.addEventListener('click',event=>{
   const a=event.target.closest('button')?.dataset.a; if(!a||!popState) return;
-  const {key,id}=popState, hs=marksOf(key,id), text=pop.querySelector('textarea').value.trim();
+  if(a==='edit') { const m=main.querySelector(`mark[data-mark="${popState.id}"]`); if(m) openPop(m,'edit'); return; }
+  const {key,id}=popState, hs=marksOf(key,id), text=(pop.querySelector('textarea')||{value:''}).value.trim();
   if(a==='save') {
     hs.forEach(h=>{ if(text) h.comment=text; else delete h.comment; });
     if(!text&&hs.some(h=>h.color==='comment')) meta.highlights[key]=meta.highlights[key].filter(h=>h.id!==id);
@@ -342,6 +371,7 @@ pop.addEventListener('keydown',event=>{
   if(event.key==='Escape') closePop(true);
   if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) pop.querySelector('[data-a="save"]').click();
 });
+document.addEventListener('keydown',event=>{ if(event.key==='Escape'&&popState&&popState.mode==='view') closePop(false); });
 document.addEventListener('pointerdown',event=>{ if(popState&&!pop.contains(event.target)&&!event.target.closest('mark[data-mark]')) closePop(true); });
 function doJump() {
   if(!pendingJump) return;
@@ -357,7 +387,7 @@ main.addEventListener('click',event=>{
   const mark=event.target.closest('mark[data-mark]');
   if(!mark || !window.getSelection().isCollapsed) return;
   if(window.UserTools&&UserTools.isEditing()) return;
-  openPop(mark);
+  openPop(mark,mark.classList.contains('has-comment')?'view':'edit',true);
 });
 const allComments=()=>{
   const out=[];

@@ -72,3 +72,8 @@ mark.flash{outline:3px solid #e0a020;outline-offset:2px;transition:outline-color
 .ut-note{position:static;width:auto!important;height:auto!important;resize:none}.ut-note textarea{min-height:110px}
 #notes-layer.m-open+#ut-fab{bottom:calc(46vh + 10px)}
 }
+.comment-pop.is-view{padding:12px 44px 12px 12px;max-width:340px}
+.comment-pop .pop-edit{position:absolute;top:8px;right:8px;width:28px;height:28px;border:0;border-radius:6px;background:#eef3f6;color:#2c5870;font-size:16px;line-height:1;cursor:pointer}
+.comment-pop .pop-edit:hover,.comment-pop .pop-edit:focus-visible{background:#d7e6ee}
+.comment-pop .pop-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7;color:#1d3340}
+.comment-pop.is-view .pop-quote{margin-bottom:6px}
