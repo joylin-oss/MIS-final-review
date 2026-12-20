@@ -61,13 +61,16 @@ function record(q, ok) {
   store[q.id] = r;
   save();
 }
+let navState=[0,'',''];
 function nav(cur=0, sec='', area='') {
+  navState=[cur,sec,area];
   const count = Object.values(secs).filter(completed).length;
   side.innerHTML = `<div class="side-top"><strong>我的學習進度</strong><span>${count} / ${Object.keys(secs).length} 小節</span>${bar(count,Object.keys(secs).length)}</div><div class="side-label">課程內容</div>` + units.map(u => {
     const done = unitProgress(u);
     return `<div class="nav-unit"><a class="unit-link ${cur===u.id && !sec && !area?'on':''}" href="#u${u.id}"><span class="unit-number">${String(u.id).padStart(2,'0')}</span><span>${u.title}</span><span class="nav-count">${done===u.sections.length?'✓':`${done}/${u.sections.length}`}</span></a>${cur===u.id ? `<div class="subnav">` + u.sections.map(s => `<a class="sub ${sec===s.id?'on':''}" href="#u${u.id}/${s.id}" ${sec===s.id?'aria-current="page"':''}><span class="status ${completed(secs[s.id])?'done':meta.read[s.id]?'read':''}">${completed(secs[s.id])?'✓':meta.read[s.id]?'◐':'○'}</span><span>${s.t}</span>${meta.weak[s.id]?'<span class="weak-dot" title="待加強"></span>':''}</a>`).join('') + `<a class="sub challenge-link ${area==='challenge'?'on':''}" href="#q${u.id}">◆ 單元挑戰 <span class="nav-count">${u.challenge.length}</span></a></div>`:''}</div>`;
   }).join('');
   document.getElementById('weak-count').textContent = weakCount() || '';
+  document.getElementById('comment-count').textContent = allComments().length || '';
   document.querySelectorAll('header nav a').forEach(a => a.classList.toggle('current', a.getAttribute('href')===location.hash || (!location.hash && a.getAttribute('href')==='#home')));
 }
 function home() {
@@ -199,7 +202,7 @@ function lesson(s) {
   const u = s.u, index = sectionIndex(s), prev = u.sections[index-1], next = u.sections[index+1];
   meta.read[s.id]=true; save();
   main.innerHTML = `<div class="breadcrumb"><a href="#home">課程總覽</a><span>›</span><a href="#u${u.id}">${u.title}</a><span>›</span><span>小節 ${index+1}</span></div>${title(`單元 ${u.id} · 小節 ${index+1}/${u.sections.length}`,s.t)}<div class="study-toolbar"><span>必背＝掌握定義、配對與公式；理解應用＝會判斷情境；背景了解＝補充脈絡。複習建議依簡報整理。</span><a href="#quick/${s.id}">前往小測驗 ↓</a></div><div class="concept-stack">${conceptCards(s,true)}</div><div class="card challenge-card"><div><h2>觀念小測驗</h2><p>${s.quick.length} 道題目，即時回饋並提供完整觀念解說。</p></div>${button('#quick/'+s.id,completed(s)?'重做小測驗 →':'開始小測驗 →')}</div><div class="lesson-footer">${prev?button(`#u${u.id}/${prev.id}`,'← 上一小節','alt'):button(`#u${u.id}`,'← 回章節框架','alt')}${next?button(`#u${u.id}/${next.id}`,'下一小節 →','alt'):button(`#q${u.id}`,'單元挑戰 →','alt')}</div><details class="previous-notes"><summary>查看先前版本的筆記與螢光標記</summary><div class="previous-notes-body"></div></details>`;
-  wrapTables(main); renderHighlights(main); widgets(); nav(u.id,s.id);
+  window.UserTools&&UserTools.applyEdits(main); wrapTables(main); renderHighlights(main); widgets(); nav(u.id,s.id); doJump();
   main.querySelectorAll('[data-topic]').forEach(button=>button.onclick=()=>document.getElementById(`topic-${button.dataset.topic}`).scrollIntoView({behavior:'smooth',block:'start'}));
   const previousNotes=main.querySelector('.previous-notes');
   previousNotes.addEventListener('toggle',()=>{
@@ -207,7 +210,7 @@ function lesson(s) {
     previousNotes.dataset.loaded='true';
     const body=previousNotes.querySelector('.previous-notes-body');
     body.innerHTML=legacyConceptCards(s,true);
-    wrapTables(body);renderHighlights(body);widgets(body);
+    window.UserTools&&UserTools.applyEdits(body);wrapTables(body);renderHighlights(body);widgets(body);
   });
 }
 function wrapTables(root) {
@@ -221,11 +224,34 @@ function textNodes(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n => n.parentElement.closest('button,input,select,textarea,svg,[data-w]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
   const result=[]; while(walker.nextNode()) result.push(walker.currentNode); return result;
 }
+function cardText(card) { return textNodes(card).map(n=>n.data).join(''); }
+// Anchor a highlight by its text (quote plus nearby context) so it survives edits to the page text.
+function anchor(h, text) {
+  if(h.quote===undefined) { h.quote=text.slice(h.start,h.end); h.prefix=text.slice(Math.max(0,h.start-20),h.start); h.suffix=text.slice(h.end,h.end+20); return true; }
+  if(!h.quote) return false;
+  if(text.slice(h.start,h.end)===h.quote) { h.orphan=false; return true; }
+  const pre=h.prefix||'', suf=h.suffix||'';
+  let best=-1, bestScore=-Infinity, i=text.indexOf(h.quote);
+  while(i>=0) {
+    const score=(text.slice(Math.max(0,i-pre.length),i)===pre?2:0)+(text.slice(i+h.quote.length,i+h.quote.length+suf.length)===suf?2:0)-Math.min(1,Math.abs(i-h.start)/100000);
+    if(score>bestScore) { bestScore=score; best=i; }
+    i=text.indexOf(h.quote,i+1);
+  }
+  if(best<0) { h.orphan=true; return false; }
+  h.start=best; h.end=best+h.quote.length; h.orphan=false; return true;
+}
 function renderHighlights(root) {
+  let changed=false;
   root.querySelectorAll('[data-hl]').forEach(card => {
     card.querySelectorAll('mark[data-mark]').forEach(mark=>mark.replaceWith(...mark.childNodes));
     card.normalize();
-    const ranges = meta.highlights[card.dataset.hl] || [];
+    const text=cardText(card);
+    const ranges=(meta.highlights[card.dataset.hl] || []).filter(h=>{
+      const before=JSON.stringify([h.start,h.end,h.quote,h.orphan]);
+      const ok=anchor(h,text);
+      if(JSON.stringify([h.start,h.end,h.quote,h.orphan])!==before) changed=true;
+      return ok;
+    });
     let offset=0;
     textNodes(card).forEach(node => {
       const length=node.length, start=offset, end=offset+length; offset=end;
@@ -236,16 +262,18 @@ function renderHighlights(root) {
         const left=Math.max(h.start-start,0,pos), right=Math.min(h.end-start,length);
         if(right<=left) return;
         if(left>pos) frag.append(node.data.slice(pos,left));
-        const mark=document.createElement('mark'); mark.dataset.mark=h.id; mark.className='hl-'+h.color;
-        mark.title='點擊移除螢光標記'; mark.textContent=node.data.slice(left,right); frag.append(mark); pos=right;
+        const mark=document.createElement('mark'); mark.dataset.mark=h.id; mark.className='hl-'+h.color+(h.comment?' has-comment':'');
+        mark.title=h.comment?'留言：'+h.comment:'點擊編輯或移除標記'; mark.textContent=node.data.slice(left,right); frag.append(mark); pos=right;
       });
       if(pos<length) frag.append(node.data.slice(pos)); node.replaceWith(frag);
     });
   });
+  if(changed) save();
 }
 const palette=document.getElementById('palette');
 function hidePalette(){palette.hidden=true;activeSelection=null;}
 function inspectSelection() {
+  if(window.UserTools&&UserTools.isEditing()) { hidePalette(); return; }
   const selection=window.getSelection();
   if(!selection || selection.isCollapsed || !selection.rangeCount) { hidePalette(); return; }
   const r=selection.getRangeAt(0), container=n=>n.nodeType===1?n:n.parentElement;
@@ -263,21 +291,99 @@ palette.addEventListener('pointerdown',event=>event.preventDefault());
 palette.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
   if(!activeSelection) return;
   const {card,key,start,end}=activeSelection;
+  const text=cardText(card), quote=text.slice(start,end);
+  if(!quote.trim()) { hidePalette(); return; }
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const existing=meta.highlights[key]||[];
-  // Keep non-overlapping portions when a new color crosses an old highlight.
-  meta.highlights[key]=existing.flatMap(h=>h.end<=start||h.start>=end?[h]:[
-    ...(h.start<start?[{...h,end:start}]:[]), ...(h.end>end?[{...h,start:end}]:[])
-  ]).concat({id,start,end,color:b.dataset.color});
-  save(); window.getSelection().removeAllRanges(); renderHighlights(main); hidePalette();
+  const cut=(h,s,e2)=>({...h,start:s,end:e2,quote:text.slice(s,e2),prefix:text.slice(Math.max(0,s-20),s),suffix:text.slice(e2,e2+20)});
+  // Keep non-overlapping portions when a new mark crosses an old one.
+  meta.highlights[key]=existing.flatMap(h=>h.orphan||h.end<=start||h.start>=end?[h]:[
+    ...(h.start<start?[cut(h,h.start,start)]:[]), ...(h.end>end?[cut(h,end,h.end)]:[])
+  ]).concat({id,start,end,color:b.dataset.color,quote,prefix:text.slice(Math.max(0,start-20),start),suffix:text.slice(end,end+20)});
+  save(); window.getSelection().removeAllRanges(); renderHighlights(main); hidePalette(); nav(...navState);
+  if(b.dataset.color==='comment') { const m=main.querySelector(`mark[data-mark="${id}"]`); if(m) openPop(m); }
 }));
+// Comment popover (private notes attached to marked text)
+const pop=document.createElement('div'); pop.id='comment-pop'; pop.className='comment-pop'; pop.hidden=true; document.body.append(pop);
+let popState=null, pendingJump=null;
+const marksOf=(key,id)=>(meta.highlights[key]||[]).filter(h=>h.id===id);
+function closePop(cancel) {
+  if(popState&&cancel&&popState.isNew) {
+    meta.highlights[popState.key]=(meta.highlights[popState.key]||[]).filter(h=>h.id!==popState.id); save(); renderHighlights(main);
+  }
+  popState=null; pop.hidden=true;
+}
+function openPop(mark) {
+  const key=mark.closest('[data-hl]').dataset.hl, id=mark.dataset.mark, hs=marksOf(key,id);
+  if(!hs.length) return;
+  const h=hs[0]; closePop(true);
+  popState={key,id,isNew:h.color==='comment'&&!h.comment};
+  const quote=h.quote||'';
+  pop.innerHTML=`<div class="pop-quote">${e(quote.length>60?quote.slice(0,60)+'…':quote)}</div><textarea rows="3" placeholder="寫下你的留言（只有你看得到）">${e(h.comment||'')}</textarea><div class="pop-actions"><button type="button" class="btn" data-a="save">儲存</button><button type="button" class="btn alt" data-a="remove">移除標記</button><button type="button" class="btn alt" data-a="close">關閉</button></div>`;
+  pop.hidden=false;
+  const rect=mark.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,rect.left))+'px';
+  pop.style.top=(rect.bottom+pop.offsetHeight+16<innerHeight?rect.bottom+8:Math.max(8,rect.top-pop.offsetHeight-8))+'px';
+  pop.querySelector('textarea').focus();
+}
+pop.addEventListener('click',event=>{
+  const a=event.target.closest('button')?.dataset.a; if(!a||!popState) return;
+  const {key,id}=popState, hs=marksOf(key,id), text=pop.querySelector('textarea').value.trim();
+  if(a==='save') {
+    hs.forEach(h=>{ if(text) h.comment=text; else delete h.comment; });
+    if(!text&&hs.some(h=>h.color==='comment')) meta.highlights[key]=meta.highlights[key].filter(h=>h.id!==id);
+    popState=null; pop.hidden=true; save(); renderHighlights(main); nav(...navState);
+  } else if(a==='remove') {
+    meta.highlights[key]=meta.highlights[key].filter(h=>h.id!==id);
+    popState=null; pop.hidden=true; save(); renderHighlights(main); nav(...navState);
+  } else closePop(true);
+});
+pop.addEventListener('keydown',event=>{
+  if(event.key==='Escape') closePop(true);
+  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) pop.querySelector('[data-a="save"]').click();
+});
+document.addEventListener('pointerdown',event=>{ if(popState&&!pop.contains(event.target)&&!event.target.closest('mark[data-mark]')) closePop(true); });
+function doJump() {
+  if(!pendingJump) return;
+  const id=pendingJump; pendingJump=null;
+  const flash=m=>{ m.scrollIntoView({block:'center'}); m.classList.add('flash'); setTimeout(()=>m.classList.remove('flash'),2200); };
+  const find=()=>main.querySelector(`mark[data-mark="${id}"]`);
+  const m=find(); if(m) { flash(m); return; }
+  const notes=main.querySelector('.previous-notes');
+  if(notes) { notes.open=true; setTimeout(()=>{ const m2=find(); if(m2) flash(m2); },150); }
+}
 main.addEventListener('click',event=>{
+  const jump=event.target.closest('[data-jump]'); if(jump) pendingJump=jump.dataset.jump;
   const mark=event.target.closest('mark[data-mark]');
   if(!mark || !window.getSelection().isCollapsed) return;
-  const key=mark.closest('[data-hl]').dataset.hl;
-  meta.highlights[key]=(meta.highlights[key]||[]).filter(h=>h.id!==mark.dataset.mark);
-  save(); renderHighlights(main);
+  if(window.UserTools&&UserTools.isEditing()) return;
+  openPop(mark);
 });
+const allComments=()=>{
+  const out=[];
+  Object.entries(meta.highlights).forEach(([key,list])=>{
+    const seen=new Set();
+    (list||[]).forEach(h=>{ if(!h.comment||seen.has(h.id)) return; seen.add(h.id); out.push({key,h,sid:key.split(':')[0]}); });
+  });
+  return out;
+};
+function commentsPage() {
+  const items=allComments(), order=Object.keys(secs);
+  items.sort((a,b)=>order.indexOf(a.sid)-order.indexOf(b.sid)||a.h.start-b.h.start);
+  const groups={}; items.forEach(it=>(groups[it.sid]||(groups[it.sid]=[])).push(it));
+  const body=items.length?Object.entries(groups).map(([sid,list])=>{
+    const s=secs[sid];
+    return `<div class="card"><h2 class="cm-head">${s?`<a href="${sectionHref(s)}">${e(s.u.title)} · ${e(s.t)}</a>`:e(sid)}</h2>`+list.map(({key,h})=>`<div class="cm-item ${h.orphan?'orphan':''}" data-key="${e(key)}" data-id="${h.id}"><div class="cm-quote"><mark class="hl-comment has-comment">${e(h.quote||'')}</mark></div><p class="cm-text">${e(h.comment).replace(/\n/g,'<br>')}</p><div class="cm-actions">${s&&!h.orphan?`<a class="btn" href="${sectionHref(s)}" data-jump="${h.id}">跳到原文 →</a>`:''}${h.orphan?'<span class="warn">原文已被修改，找不到對應文字</span>':''}<button type="button" class="btn alt" data-cm-del>刪除留言與標記</button></div></div>`).join('')+`</div>`;
+  }).join(''):`<div class="card"><p>還沒有留言。在課程內文選取文字，按調色盤上的 💬 即可新增；有留言的文字會顯示灰底。</p></div>`;
+  main.innerHTML=title('我的筆記','我的留言',`共 ${items.length} 則。留言只存在這個瀏覽器，不會上傳，也不會給 AI 看。`)+body+`<div class="card backup-card"><h2>備份與還原</h2><p>留言、螢光標記、便條紙、編輯內容與插入的圖片都只存在這個瀏覽器。換電腦或清除瀏覽器資料前，請先匯出備份；之後可匯入還原。</p><div class="cm-actions"><button type="button" class="btn" id="bk-export">匯出備份</button><button type="button" class="btn alt" id="bk-import">匯入備份</button></div></div>`;
+  main.querySelectorAll('[data-cm-del]').forEach(b=>b.onclick=()=>{
+    const it=b.closest('.cm-item');
+    meta.highlights[it.dataset.key]=(meta.highlights[it.dataset.key]||[]).filter(h=>h.id!==it.dataset.id);
+    save(); commentsPage(); nav(...navState);
+  });
+  document.getElementById('bk-export').onclick=()=>UserTools.exportBackup();
+  document.getElementById('bk-import').onclick=()=>UserTools.importBackup();
+}
 function qhtml(q,n) {
   return `<article class="q" data-id="${q.id}"><div class="q-heading"><span>題目 ${n}</span><button class="help-icon" type="button" title="作答後可查看觀念解說" aria-label="查看考點觀念" disabled>?</button></div><p class="question-text">${e(q.q)}</p><div class="options">${q.view.map((o,i)=>`<button class="opt" data-i="${i}"><span class="option-letter">${letters[i]}</span><span>${e(o[0])}</span></button>`).join('')}</div><div class="after" aria-live="polite"></div></article>`;
 }
@@ -384,7 +490,7 @@ function widgets(root){(root||main).querySelectorAll('[data-w]').forEach(el=>{co
 
 
 function route() {
-  clearInterval(timer); hidePalette(); menu.setAttribute('aria-expanded','false');side.classList.remove('open');
+  clearInterval(timer); hidePalette(); closePop(true); window.UserTools&&UserTools.onRoute(); menu.setAttribute('aria-expanded','false');side.classList.remove('open');
   const h=location.hash.slice(1)||'home'; let m;
   scrollTo(0,0);
   if((m=h.match(/^u(\d+)(?:\/(.+))?$/))) {
@@ -393,8 +499,10 @@ function route() {
   }
   if((m=h.match(/^q(\d+)(?:\/(run|all|wrong))?$/))) {const u=units.find(x=>x.id===+m[1]);if(u){nav(u.id,'','challenge');challenge(u,m[2]);return;}}
   if((m=h.match(/^(quick|practice)\/(.+)$/))&&secs[m[2]]) {const s=secs[m[2]];nav(s.u.id,s.id);m[1]==='quick'?quick(s):practicePage(s);return;}
-  nav();h==='report'?report():h==='mock'?mockPage():home();
+  nav();h==='report'?report():h==='mock'?mockPage():h==='comments'?commentsPage():home();
 }
 menu.onclick=()=>{const open=side.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));};
-addEventListener('hashchange',route);route();
+addEventListener('hashchange',()=>{ if(window.UserTools&&UserTools.guardNav()) return; route(); });
+window.MISApp={getKey:()=>KEY,route,rerender:()=>{const y=scrollY;route();scrollTo(0,y);}};
+route();
 })();
