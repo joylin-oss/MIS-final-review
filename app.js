@@ -417,6 +417,11 @@ function commentsPage() {
 function qhtml(q,n) {
   return `<article class="q" data-id="${q.id}"><div class="q-heading"><span>題目 ${n}</span><button class="help-icon" type="button" title="作答後可查看觀念解說" aria-label="查看考點觀念" disabled>?</button></div><p class="question-text">${e(q.q)}</p><div class="options">${q.view.map((o,i)=>`<button class="opt" data-i="${i}"><span class="option-letter">${letters[i]}</span><span>${e(o[0])}</span></button>`).join('')}</div><div class="after" aria-live="polite"></div></article>`;
 }
+function mockExplain(q) {
+  const x=q.id[0]==='m'&&window.MOCK_EXPLAIN?window.MOCK_EXPLAIN[+q.id.slice(1)]:null;
+  if(!x) return '';
+  return `<div class="mock-exp"><p class="mock-src"><span class="src-tag">${e(x.tag)}</span><span>出處 · ${e(x.src)}</span></p><p><b>詳解</b>${e(x.exp)}</p><p class="mock-map">心智圖位置 · <a href="#mindmap">${e(x.map)}</a></p></div>`;
+}
 function reveal(box,q,pick) {
   const ok=pick!=null&&!!q.view[pick][2], ci=q.view.findIndex(o=>o[2]), s=secs[q.c];
   box.querySelectorAll('.opt').forEach((b,i)=>{
@@ -424,7 +429,7 @@ function reveal(box,q,pick) {
     if(o[2]) b.classList.add('ok'); else if(i===pick) b.classList.add('no');
     b.insertAdjacentHTML('beforeend',`<span class="why">${o[2]?'✓ 正確':'✕ 錯誤'} · ${e(o[1])}</span>`);
   });
-  box.querySelector('.after').innerHTML=`<div class="exp"><p class="vd ${ok?'g':'b'}">${ok?'答對了！':pick==null?'未作答':'答錯了'}</p><p><strong>正確答案 ${letters[ci]}</strong> · ${e(q.view[ci][0])}</p><p class="muted">考點 · ${s.u.title} / ${s.t}</p><details class="rv"><summary>查看完整觀念解說</summary><div class="rvbody"></div></details></div>`;
+  box.querySelector('.after').innerHTML=`<div class="exp"><p class="vd ${ok?'g':'b'}">${ok?'答對了！':pick==null?'未作答':'答錯了'}</p><p><strong>正確答案 ${letters[ci]}</strong> · ${e(q.view[ci][0])}</p><p class="muted">考點 · ${s.u.title} / ${s.t}</p>${mockExplain(q)}<details class="rv"><summary>查看完整觀念解說</summary><div class="rvbody"></div></details></div>`;
   const d=box.querySelector('details.rv'), help=box.querySelector('.help-icon');
   help.disabled=false; help.title='查看完整觀念解說'; help.onclick=()=>{d.open=!d.open; if(d.open) d.scrollIntoView({block:'nearest',behavior:'smooth'});};
   d.addEventListener('toggle',()=>{
@@ -488,8 +493,12 @@ function mockPage() {
     }));
     function end(){
       if(ended)return;ended=true;clearInterval(timer);submit.remove();tm.textContent='已交卷';let right=0;const misses=new Set();
-      main.querySelectorAll('.q').forEach(box=>{const q=qs.find(x=>x.id===box.dataset.id), p=picks[q.id],ok=p!=null&&!!q.view[p][2];if(ok)right++;else misses.add(q.c);record(q,ok);reveal(box,q,p);});
-      document.getElementById('res').innerHTML=`<div class="card result-card"><div class="result-number">${percent(right,qs.length)}<small> 分</small></div><h2>模擬考完成</h2><p>答對 ${right} / ${qs.length} 題</p><button id="mock-retry" class="btn alt">重新模擬考</button>${button('#report','查看全部弱點 →')}</div><div class="card"><h2>本次待加強考點</h2>${weakList([...misses])}</div>`;
+      const rows=[];
+      main.querySelectorAll('.q').forEach((box,i)=>{const q=qs.find(x=>x.id===box.dataset.id), p=picks[q.id],ok=p!=null&&!!q.view[p][2];if(ok)right++;else misses.add(q.c);record(q,ok);reveal(box,q,p);
+        const x=window.MOCK_EXPLAIN&&window.MOCK_EXPLAIN[+q.id.slice(1)], s=secs[q.c];
+        rows.push(`<tr class="${ok?'r-ok':'r-no'}"><td><a href="#mock" data-jump="${i}">第 ${i+1} 題</a></td><td>${ok?'✓ 答對':p==null?'— 未答':'✕ 答錯'}</td><td>${x?`<span class="src-tag">${e(x.tag)}</span> ${e(x.src)}`:''}</td><td>${e(s.u.title)} / ${e(s.t)}</td></tr>`);});
+      document.getElementById('res').innerHTML=`<div class="card result-card"><div class="result-number">${percent(right,qs.length)}<small> 分</small></div><h2>模擬考完成</h2><p>答對 ${right} / ${qs.length} 題</p><button id="mock-retry" class="btn alt">重新模擬考</button>${button('#report','查看全部弱點 →')}</div><div class="card"><h2>逐題對照：出處與對錯</h2><p class="muted">點題號可跳到該題，看詳解與出處。</p><div class="table-scroll"><table class="mock-sheet"><thead><tr><th>題號</th><th>結果</th><th>出處</th><th>考點</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div><div class="card"><h2>本次待加強考點</h2>${weakList([...misses])}</div>`;
+      document.querySelectorAll('.mock-sheet [data-jump]').forEach(a=>a.onclick=ev=>{ev.preventDefault();const t=main.querySelectorAll('.q')[+a.dataset.jump];t&&t.scrollIntoView({behavior:'smooth',block:'start'});});
       document.getElementById('mock-retry').onclick=mockPage;nav();document.getElementById('res').scrollIntoView({behavior:'smooth'});
     }
     submit.onclick=()=>{const remaining=qs.length-Object.keys(picks).length;if(remaining&&!submit.dataset.confirm){submit.dataset.confirm='1';submit.textContent=`尚有 ${remaining} 題未答，再按一次交卷`;}else end();};
