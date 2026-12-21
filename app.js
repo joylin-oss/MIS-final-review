@@ -10,6 +10,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } c
 const makeQuestion = (a, id) => ({ id, c: a[0], q: a[1], o: [[a[2],a[3],1],[a[4],a[5],0],[a[6],a[7],0],[a[8],a[9],0]] });
 const units = window.UNITS.map(u => ({...u, qs: u.quiz.map((a,i) => makeQuestion(a, `u${u.id}-${i}`))}));
 const mock = window.MOCK.map((a,i) => makeQuestion(a, `m${i}`));
+const lab1 = (window.LAB1_EXAM||[]).map((a,i) => makeQuestion(a, `l${i}`));
 const practice = window.PRACTICE.map((a,i) => makeQuestion(a, `p${i}`));
 const extras = window.EXTRA_CHALLENGE.map((a,i) => makeQuestion(a, `x${i}`));
 const extraQuick = window.EXTRA_QUICK.map((a,i) => makeQuestion(a, `s${i}`));
@@ -65,7 +66,7 @@ let navState=[0,'',''];
 function nav(cur=0, sec='', area='') {
   navState=[cur,sec,area];
   const count = Object.values(secs).filter(completed).length;
-  side.innerHTML = `<div class="side-top"><strong>我的學習進度</strong><span>${count} / ${Object.keys(secs).length} 小節</span>${bar(count,Object.keys(secs).length)}</div><div class="side-label">總整理</div><div class="nav-unit"><a class="unit-link ${location.hash==='#mindmap'?'on':''}" href="#mindmap"><span class="unit-number">◎</span><span>MECE 心智圖</span><span class="nav-count">7 主題</span></a></div><div class="side-label">課程內容</div>` + units.map(u => {
+  side.innerHTML = `<div class="side-top"><strong>我的學習進度</strong><span>${count} / ${Object.keys(secs).length} 小節</span>${bar(count,Object.keys(secs).length)}</div><div class="side-label">總整理</div><div class="nav-unit"><a class="unit-link ${location.hash==='#mindmap'?'on':''}" href="#mindmap"><span class="unit-number">◎</span><span>MECE 心智圖</span><span class="nav-count">7 主題</span></a></div>${lab1.length?`<div class="nav-unit"><a class="unit-link ${location.hash==='#lab1exam'?'on':''}" href="#lab1exam"><span class="unit-number">L1</span><span>Lab 1 進階考卷</span><span class="nav-count">${lab1.length} 題</span></a></div>`:''}<div class="side-label">課程內容</div>` + units.map(u => {
     const done = unitProgress(u);
     return `<div class="nav-unit"><a class="unit-link ${cur===u.id && !sec && !area?'on':''}" href="#u${u.id}"><span class="unit-number">${String(u.id).padStart(2,'0')}</span><span>${u.title}</span><span class="nav-count">${done===u.sections.length?'✓':`${done}/${u.sections.length}`}</span></a>${cur===u.id ? `<div class="subnav">` + u.sections.map(s => `<a class="sub ${sec===s.id?'on':''}" href="#u${u.id}/${s.id}" ${sec===s.id?'aria-current="page"':''}><span class="status ${completed(secs[s.id])?'done':meta.read[s.id]?'read':''}">${completed(secs[s.id])?'✓':meta.read[s.id]?'◐':'○'}</span><span>${s.t}</span>${meta.weak[s.id]?'<span class="weak-dot" title="待加強"></span>':''}</a>`).join('') + `<a class="sub challenge-link ${area==='challenge'?'on':''}" href="#q${u.id}">◆ 單元挑戰 <span class="nav-count">${u.challenge.length}</span></a></div>`:''}</div>`;
   }).join('');
@@ -417,8 +418,9 @@ function commentsPage() {
 function qhtml(q,n) {
   return `<article class="q" data-id="${q.id}"><div class="q-heading"><span>題目 ${n}</span><button class="help-icon" type="button" title="作答後可查看觀念解說" aria-label="查看考點觀念" disabled>?</button></div><p class="question-text">${e(q.q)}</p><div class="options">${q.view.map((o,i)=>`<button class="opt" data-i="${i}"><span class="option-letter">${letters[i]}</span><span>${e(o[0])}</span></button>`).join('')}</div><div class="after" aria-live="polite"></div></article>`;
 }
+function explainOf(q) { const src={m:window.MOCK_EXPLAIN,l:window.LAB1_EXPLAIN}[q.id[0]]; return src?src[+q.id.slice(1)]:null; }
 function mockExplain(q) {
-  const x=q.id[0]==='m'&&window.MOCK_EXPLAIN?window.MOCK_EXPLAIN[+q.id.slice(1)]:null;
+  const x=explainOf(q);
   if(!x) return '';
   return `<div class="mock-exp"><p class="mock-src"><span class="src-tag">${e(x.tag)}</span><span>出處 · ${e(x.src)}</span></p><p><b>詳解</b>${e(x.exp)}</p><p class="mock-map">心智圖位置 · <a href="#mindmap">${e(x.map)}</a></p></div>`;
 }
@@ -478,12 +480,16 @@ function challenge(u, mode) {
   }
   main.innerHTML=title(`單元 ${u.id} · 進階練習`,'單元挑戰',u.title)+`<div class="card challenge-intro"><h2>將觀念帶入實際情境</h2><p>完成小節觀念卡後，用英文情境題驗證你能否分辨相近概念，作出適當的管理決策。</p><div class="exam-facts"><div><strong>${u.challenge.length}</strong><span>進階題</span></div><div><strong>${u.sections.length}</strong><span>涵蓋小節</span></div><div><strong>即時</strong><span>答案回饋</span></div></div>${button('#q'+u.id+'/run','開始挑戰 →')}${button('#q'+u.id+'/all','全部單元題','alt')}${button('#q'+u.id+'/wrong','重做單元錯題','text-btn')}</div><div class="card"><h2>觀念小測驗</h2>${u.sections.map(s=>`<div class="simple-row"><a href="#quick/${s.id}">${s.t}</a><span>${secs[s.id].quick.length} 題</span></div>`).join('')}</div>`;
 }
-function mockPage() {
-  main.innerHTML=title('跨單元綜合測驗','期末模擬考','依現有期末練習格式，整合 AI 課程與三個 Lab。')+`<div class="card challenge-intro"><h2>準備好了嗎？</h2><p>題目與選項為英文，交卷後顯示中文詳解、得分與本次答錯的觀念。可反覆作答。</p><div class="exam-facts"><div><strong>${mock.length}</strong><span>道單選題</span></div><div><strong>60</strong><span>分鐘</span></div><div><strong>100</strong><span>滿分</span></div></div><button id="go" class="btn">開始模擬考 →</button></div><p class="footnote">正式期末考為中文出題，本練習採英文以熟悉專有名詞。題目為自編。</p>`;
+const MOCK_CFG = {list:()=>mock, eyebrow:'跨單元綜合測驗', heading:'期末模擬考', desc:'依現有期末練習格式，整合 AI 課程與三個 Lab。', intro:'題目與選項為英文，交卷後顯示中文詳解、出處、得分與本次答錯的觀念。可反覆作答。', foot:'正式期末考為中文出題，本練習採英文以熟悉專有名詞。題目為自編。', minutes:60, start:'開始模擬考 →', running:'模擬考作答中', done:'模擬考完成', retry:'重新模擬考'};
+const LAB1_CFG = {list:()=>lab1, eyebrow:'Lab 1 Predict · 進階考卷', heading:'Lab 1 進階考卷', desc:'依 Lab 1 講義與 HW1（Telco 客戶流失）出題，比模擬考更細，含計算與陷阱選項。', intro:'中文出題、專有名詞附英文。交卷後顯示詳解、講義頁碼出處與逐題對照表。可反覆作答。', foot:'題目為依講義與 HW1 自編，正式考試以課堂公告為準。', minutes:40, start:'開始 Lab 1 考卷 →', running:'Lab 1 考卷作答中', done:'Lab 1 考卷完成', retry:'重新作答'};
+function mockPage(cfg=MOCK_CFG) {
+  if(cfg instanceof Event) cfg=MOCK_CFG;
+  const pool=cfg.list();
+  main.innerHTML=title(cfg.eyebrow,cfg.heading,cfg.desc)+`<div class="card challenge-intro"><h2>準備好了嗎？</h2><p>${cfg.intro}</p><div class="exam-facts"><div><strong>${pool.length}</strong><span>道單選題</span></div><div><strong>${cfg.minutes}</strong><span>分鐘</span></div><div><strong>100</strong><span>滿分</span></div></div><button id="go" class="btn">${cfg.start}</button></div>${cfg===MOCK_CFG&&lab1.length?`<div class="card challenge-card"><div><h2>Lab 1 進階考卷</h2><p>${lab1.length} 題，專攻 Lab 1 與 HW1 的細節與計算。</p></div>${button('#lab1exam','前往 →')}</div>`:''}<p class="footnote">${cfg.foot}</p>`;
   document.getElementById('go').onclick=()=>{
-    const qs=shuffle(mock).map(q=>({...q,view:shuffle(q.o)})), picks={}, deadline=Date.now()+3600000;
+    const qs=shuffle(pool).map(q=>({...q,view:shuffle(q.o)})), picks={}, deadline=Date.now()+cfg.minutes*60000;
     let ended=false;
-    main.innerHTML=`<div class="exam-top"><span id="exam-progress">已作答 0 / ${qs.length}</span><div class="timer" id="tm">60:00</div></div>${title('跨單元綜合測驗','模擬考作答中')}${qs.map((q,i)=>qhtml(q,i+1)).join('')}<button class="btn" id="sub">交卷</button><div id="res"></div>`;
+    main.innerHTML=`<div class="exam-top"><span id="exam-progress">已作答 0 / ${qs.length}</span><div class="timer" id="tm">${cfg.minutes}:00</div></div>${title(cfg.eyebrow,cfg.running)}${qs.map((q,i)=>qhtml(q,i+1)).join('')}<button class="btn" id="sub">交卷</button><div id="res"></div>`;
     const tm=document.getElementById('tm'), submit=document.getElementById('sub');
     const show=()=>{const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));tm.textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(!left)end();};
     main.querySelectorAll('.q').forEach(box=>box.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
@@ -495,11 +501,11 @@ function mockPage() {
       if(ended)return;ended=true;clearInterval(timer);submit.remove();tm.textContent='已交卷';let right=0;const misses=new Set();
       const rows=[];
       main.querySelectorAll('.q').forEach((box,i)=>{const q=qs.find(x=>x.id===box.dataset.id), p=picks[q.id],ok=p!=null&&!!q.view[p][2];if(ok)right++;else misses.add(q.c);record(q,ok);reveal(box,q,p);
-        const x=window.MOCK_EXPLAIN&&window.MOCK_EXPLAIN[+q.id.slice(1)], s=secs[q.c];
+        const x=explainOf(q), s=secs[q.c];
         rows.push(`<tr class="${ok?'r-ok':'r-no'}"><td><a href="#mock" data-jump="${i}">第 ${i+1} 題</a></td><td>${ok?'✓ 答對':p==null?'— 未答':'✕ 答錯'}</td><td>${x?`<span class="src-tag">${e(x.tag)}</span> ${e(x.src)}`:''}</td><td>${e(s.u.title)} / ${e(s.t)}</td></tr>`);});
-      document.getElementById('res').innerHTML=`<div class="card result-card"><div class="result-number">${percent(right,qs.length)}<small> 分</small></div><h2>模擬考完成</h2><p>答對 ${right} / ${qs.length} 題</p><button id="mock-retry" class="btn alt">重新模擬考</button>${button('#report','查看全部弱點 →')}</div><div class="card"><h2>逐題對照：出處與對錯</h2><p class="muted">點題號可跳到該題，看詳解與出處。</p><div class="table-scroll"><table class="mock-sheet"><thead><tr><th>題號</th><th>結果</th><th>出處</th><th>考點</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div><div class="card"><h2>本次待加強考點</h2>${weakList([...misses])}</div>`;
+      document.getElementById('res').innerHTML=`<div class="card result-card"><div class="result-number">${percent(right,qs.length)}<small> 分</small></div><h2>${cfg.done}</h2><p>答對 ${right} / ${qs.length} 題</p><button id="mock-retry" class="btn alt">${cfg.retry}</button>${button('#report','查看全部弱點 →')}</div><div class="card"><h2>逐題對照：出處與對錯</h2><p class="muted">點題號可跳到該題，看詳解與出處。</p><div class="table-scroll"><table class="mock-sheet"><thead><tr><th>題號</th><th>結果</th><th>出處</th><th>考點</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div><div class="card"><h2>本次待加強考點</h2>${weakList([...misses])}</div>`;
       document.querySelectorAll('.mock-sheet [data-jump]').forEach(a=>a.onclick=ev=>{ev.preventDefault();const t=main.querySelectorAll('.q')[+a.dataset.jump];t&&t.scrollIntoView({behavior:'smooth',block:'start'});});
-      document.getElementById('mock-retry').onclick=mockPage;nav();document.getElementById('res').scrollIntoView({behavior:'smooth'});
+      document.getElementById('mock-retry').onclick=()=>mockPage(cfg);nav();document.getElementById('res').scrollIntoView({behavior:'smooth'});
     }
     submit.onclick=()=>{const remaining=qs.length-Object.keys(picks).length;if(remaining&&!submit.dataset.confirm){submit.dataset.confirm='1';submit.textContent=`尚有 ${remaining} 題未答，再按一次交卷`;}else end();};
     timer=setInterval(show,1000);show();scrollTo(0,0);
@@ -538,7 +544,7 @@ function route() {
   }
   if((m=h.match(/^q(\d+)(?:\/(run|all|wrong))?$/))) {const u=units.find(x=>x.id===+m[1]);if(u){nav(u.id,'','challenge');challenge(u,m[2]);return;}}
   if((m=h.match(/^(quick|practice)\/(.+)$/))&&secs[m[2]]) {const s=secs[m[2]];nav(s.u.id,s.id);m[1]==='quick'?quick(s):practicePage(s);return;}
-  nav();h==='mindmap'&&window.MECEPage?MECEPage.render(main):h==='report'?report():h==='mock'?mockPage():h==='comments'?commentsPage():home();
+  nav();h==='mindmap'&&window.MECEPage?MECEPage.render(main):h==='report'?report():h==='mock'?mockPage():h==='lab1exam'&&lab1.length?mockPage(LAB1_CFG):h==='comments'?commentsPage():home();
 }
 menu.onclick=()=>{const open=side.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));};
 addEventListener('hashchange',()=>{ if(window.UserTools&&UserTools.guardNav()) return; route(); });
