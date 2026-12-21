@@ -65,7 +65,7 @@ let navState=[0,'',''];
 function nav(cur=0, sec='', area='') {
   navState=[cur,sec,area];
   const count = Object.values(secs).filter(completed).length;
-  side.innerHTML = `<div class="side-top"><strong>我的學習進度</strong><span>${count} / ${Object.keys(secs).length} 小節</span>${bar(count,Object.keys(secs).length)}</div><div class="side-label">課程內容</div>` + units.map(u => {
+  side.innerHTML = `<div class="side-top"><strong>我的學習進度</strong><span>${count} / ${Object.keys(secs).length} 小節</span>${bar(count,Object.keys(secs).length)}</div><div class="side-label">總整理</div><div class="nav-unit"><a class="unit-link ${location.hash==='#mindmap'?'on':''}" href="#mindmap"><span class="unit-number">◎</span><span>MECE 心智圖</span><span class="nav-count">7 主題</span></a></div><div class="side-label">課程內容</div>` + units.map(u => {
     const done = unitProgress(u);
     return `<div class="nav-unit"><a class="unit-link ${cur===u.id && !sec && !area?'on':''}" href="#u${u.id}"><span class="unit-number">${String(u.id).padStart(2,'0')}</span><span>${u.title}</span><span class="nav-count">${done===u.sections.length?'✓':`${done}/${u.sections.length}`}</span></a>${cur===u.id ? `<div class="subnav">` + u.sections.map(s => `<a class="sub ${sec===s.id?'on':''}" href="#u${u.id}/${s.id}" ${sec===s.id?'aria-current="page"':''}><span class="status ${completed(secs[s.id])?'done':meta.read[s.id]?'read':''}">${completed(secs[s.id])?'✓':meta.read[s.id]?'◐':'○'}</span><span>${s.t}</span>${meta.weak[s.id]?'<span class="weak-dot" title="待加強"></span>':''}</a>`).join('') + `<a class="sub challenge-link ${area==='challenge'?'on':''}" href="#q${u.id}">◆ 單元挑戰 <span class="nav-count">${u.challenge.length}</span></a></div>`:''}</div>`;
   }).join('');
@@ -529,7 +529,7 @@ function route() {
   }
   if((m=h.match(/^q(\d+)(?:\/(run|all|wrong))?$/))) {const u=units.find(x=>x.id===+m[1]);if(u){nav(u.id,'','challenge');challenge(u,m[2]);return;}}
   if((m=h.match(/^(quick|practice)\/(.+)$/))&&secs[m[2]]) {const s=secs[m[2]];nav(s.u.id,s.id);m[1]==='quick'?quick(s):practicePage(s);return;}
-  nav();h==='report'?report():h==='mock'?mockPage():h==='comments'?commentsPage():home();
+  nav();h==='mindmap'&&window.MECEPage?MECEPage.render(main):h==='report'?report():h==='mock'?mockPage():h==='comments'?commentsPage():home();
 }
 menu.onclick=()=>{const open=side.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));};
 addEventListener('hashchange',()=>{ if(window.UserTools&&UserTools.guardNav()) return; route(); });
