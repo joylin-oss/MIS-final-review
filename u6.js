@@ -103,7 +103,7 @@ df["TotalCharges"] = df["TotalCharges"].fillna(0)</pre>
 tree.fit(X_train_over, y_train_over)
 y_pred = tree.predict(X_test)               # 0/1 類別
 y_prob = tree.predict_proba(X_test)[:, 1]   # 流失機率</pre>
-<ol><li>建立一棵最深只有 3 層的樹（<b>max_depth=3</b>）。</li><li><b>fit</b>：用訓練資料「學習」。</li><li><b>predict</b>：對測試資料預測「類別」（0 或 1）。</li><li><b>predict_proba</b>：預測「機率」，[:, 1] 表示取「流失」那一欄的機率。</li></ol></div>
+<ol><li>建立一棵最深只有 3 層的樹（<b>max_depth=3</b>）。預設 <code>max_depth=None</code> 代表<b>不限制深度</b>，樹會一直往下分裂，直到每個葉節點都是純的（只剩一種類別），或節點樣本數少於 <code>min_samples_split</code>（預設 2）才停，因此容易過擬合。</li><li><b>fit</b>：用訓練資料「學習」。</li><li><b>predict</b>：對測試資料預測「類別」（0 或 1）。</li><li><b>predict_proba</b>：預測「機率」，[:, 1] 表示取「流失」那一欄的機率。</li></ol></div>
 <div class="need"><p><b>超參數（Hyperparameter）</b>是訓練前由人設定的旋鈕（例如 max_depth），不是模型自己學出來的。調整它的目的：提高預測準確、避免過擬合或欠擬合、提高泛化能力。兩種常見方法：</p>
 <ul><li><b>Grid Search：</b>把候選值的所有組合都試一遍。</li><li><b>Random Search：</b>從所有組合中隨機抽一部分來試。</li></ul>
 <p>搭配<b>交叉驗證</b>，而且只用訓練集；測試集只留到最後評估。</p></div>
@@ -120,7 +120,7 @@ y_prob = tree.predict_proba(X_test)[:, 1]   # 流失機率</pre>
 tree.fit(X_train_over, y_train_over)
 y_pred = tree.predict(X_test)               # 0/1 類別
 y_prob = tree.predict_proba(X_test)[:, 1]   # 流失機率</pre>
-<p><b>Grid Search</b> 試完所有組合；<b>Random Search</b> 隨機抽組合。搭配交叉驗證，只用訓練集；HW1 用 Pipeline 讓每一折只對訓練部分過抽樣，最佳為 <code>max_depth=3</code>、<code>gini</code>。</p>
+<p><b>Grid Search</b> 試完所有組合；<b>Random Search</b> 隨機抽組合。搭配交叉驗證，只用訓練集；HW1 用 Pipeline 讓每一折只對訓練部分過抽樣，最佳為 <code>max_depth=3</code>、<code>gini</code>。預設 <code>max_depth=None</code> 代表<b>不限制深度</b>，樹會一直往下分裂，直到每個葉節點都是純的（只剩一種類別），或節點樣本數少於 <code>min_samples_split</code>（預設 2）才停，因此容易過擬合。</p>
 <table><tr><th>任務</th><th>指標</th></tr><tr><td>分類</td><td>Accuracy、Precision、Recall、F1、ROC-AUC</td></tr><tr><td>迴歸</td><td>MAE、MAPE、MSE、RMSE、R²</td></tr></table>`},
 {id:'6-6',t:'結果解讀與商業決策',h:`<div class="intro"><span class="intro-tag">入門講解</span>
 <div class="plain"><p>這一節要把模型數字「翻譯成商業語言」。HW1 比較了三個決策樹：</p>

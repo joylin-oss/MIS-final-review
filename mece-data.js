@@ -276,7 +276,7 @@ branches: [
  { t:'Lab 1 Predict：客戶流失預測', src:'L1／HW1', terms:[
   ['課堂示範：Palmer Penguins','Penguin Classification','用嘴喙長度、深度、翅膀長度、體重預測企鵝種類（species），刪除 sex、year。','匯出預測 CSV、畫決策樹與混淆矩陣。'],
   ['作業：Telco Customer Churn','HW1','7,043 位客戶，以 Decision Tree 預測 Churn（Yes 26.5%／No 73.5%）。','依上課步驟：分析 → 前處理 → 建模 → 評估 → 商業分析。'],
-  ['max_depth 限制','Tree Depth','預設 None 會一直分裂容易過擬合，課堂與作業設 max_depth＝3。','GridSearchCV 也選出深度 3。'],
+  ['max_depth 限制','Tree Depth','預設 max_depth=None 代表不限制深度，樹會一直往下分裂，直到葉節點都是純的或樣本數少於 min_samples_split（預設 2），容易過擬合；課堂與作業設 max_depth＝3。','GridSearchCV 也選出深度 3。'],
   ['Baseline vs. 平衡處理','Imbalance Comparison','未處理 Recall 0.35；Oversampling 後 Recall 0.78、F1 0.62，代價是 Precision 與 Accuracy 下降。','正式模型選 DT Balanced（oversampling）。'],
   ['決策規則解讀','Business Rules','月繳合約是最關鍵條件；月繳＋光纖最高風險；非光纖新客前 5.5 個月是關鍵期。','對月繳光纖客戶優先關懷。'],
   ['hw1_predictions.csv','Lab1 → Lab3','用測試集輸出 customerID、predicted_churn、churn_probability，作為 Lab3 輸入。','HW3 依 customerID 合併此檔。'],

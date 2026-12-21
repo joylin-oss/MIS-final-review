@@ -284,7 +284,7 @@ y_pred = model.predict(X_test)     # 對測試資料預測</pre>
  topic('超參數選擇：如何公平比較？','must',`<p><b>重點：</b>Hyperparameter（超參數）是<b>訓練前由人設定</b>的模型設定；模型會自己學的是 Parameter（參數）。選超參數要用<b>驗證資料或交叉驗證</b>，不能用測試集。</p>
 <h4>參數和超參數的差別</h4>
 <ul><li><b>參數（Parameter）：</b>模型從資料學出來的，例如決策樹每一個節點的切分欄位與切分值。</li>
-<li><b>超參數（Hyperparameter）：</b>人設定的，例如決策樹最大深度 <code>max_depth</code>、葉節點最少樣本數 <code>min_samples_leaf</code>。深度太小容易欠擬合，太大容易過擬合。</li></ul>
+<li><b>超參數（Hyperparameter）：</b>人設定的，例如決策樹最大深度 <code>max_depth</code>、葉節點最少樣本數 <code>min_samples_leaf</code>。深度太小容易欠擬合，太大容易過擬合。預設 <code>max_depth=None</code> 代表<b>不限制深度</b>，樹會一直往下分裂，直到每個葉節點都是純的（只剩一種類別），或節點樣本數少於 <code>min_samples_split</code>（預設 2）才停，因此容易過擬合。</li></ul>
 <table><thead><tr><th>方法</th><th>做法</th></tr></thead><tbody><tr><td>Grid Search</td><td>指定候選值，遍歷所有組合</td></tr><tr><td>Random Search</td><td>隨機抽取超參數組合</td></tr><tr><td>Cross Validation</td><td>在開發資料中輪流訓練和驗證、比較平均表現</td></tr></tbody></table>
 <h4>數字範例</h4>
 <p>若 max_depth 的候選值是 3、5、7，min_samples_leaf 的候選值是 10、50，Grid Search 會把 3×2＝<b>6 種組合</b>都試一次；搭配 5-fold 交叉驗證，每種組合各訓練 5 次，共 <b>30 次</b>訓練。Random Search 只隨機抽其中幾組來試，省時間，組合很多時特別有用。</p>
