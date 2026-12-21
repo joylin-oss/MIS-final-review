@@ -482,34 +482,83 @@ function challenge(u, mode) {
 }
 const MOCK_CFG = {list:()=>mock, eyebrow:'跨單元綜合測驗', heading:'期末模擬考', desc:'依現有期末練習格式，整合 AI 課程與三個 Lab。', intro:'題目與選項為英文，交卷後顯示中文詳解、出處、得分與本次答錯的觀念。可反覆作答。', foot:'正式期末考為中文出題，本練習採英文以熟悉專有名詞。題目為自編。', minutes:60, start:'開始模擬考 →', running:'模擬考作答中', done:'模擬考完成', retry:'重新模擬考'};
 const LAB1_CFG = {list:()=>lab1, eyebrow:'Lab 1 Predict · 進階考卷', heading:'Lab 1 進階考卷', desc:'依 Lab 1 講義與 HW1（Telco 客戶流失）出題，比模擬考更細，含計算與陷阱選項。', intro:'中文出題、專有名詞附英文。交卷後顯示詳解、講義頁碼出處與逐題對照表。可反覆作答。', foot:'題目為依講義與 HW1 自編，正式考試以課堂公告為準。', minutes:40, start:'開始 Lab 1 考卷 →', running:'Lab 1 考卷作答中', done:'Lab 1 考卷完成', retry:'重新作答'};
+const examKey = cfg => cfg===LAB1_CFG ? 'lab1' : 'mock';
+function examStore() { meta.exams ||= {}; meta.examDrafts ||= {}; return meta; }
+function packQs(qs) { return qs.map(q => [q.id, q.view.map(o => q.o.indexOf(o))]); }
+function unpackQs(cfg, items) {
+  const byId = Object.fromEntries(cfg.list().map(q => [q.id, q]));
+  return (items||[]).filter(([id,v]) => byId[id] && v.length===byId[id].o.length).map(([id,v]) => ({...byId[id], view: v.map(i => byId[id].o[i])}));
+}
+const fmtTime = t => { const d=new Date(t); return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+function legacyRecord(cfg) {
+  if (cfg!==LAB1_CFG) return null;
+  const done = lab1.filter(q => store[q.id]);
+  return done.length ? done : null;
+}
 function mockPage(cfg=MOCK_CFG) {
   if(cfg instanceof Event) cfg=MOCK_CFG;
-  const pool=cfg.list();
-  main.innerHTML=title(cfg.eyebrow,cfg.heading,cfg.desc)+`<div class="card challenge-intro"><h2>準備好了嗎？</h2><p>${cfg.intro}</p><div class="exam-facts"><div><strong>${pool.length}</strong><span>道單選題</span></div><div><strong>${cfg.minutes}</strong><span>分鐘</span></div><div><strong>100</strong><span>滿分</span></div></div><button id="go" class="btn">${cfg.start}</button></div>${cfg===MOCK_CFG&&lab1.length?`<div class="card challenge-card"><div><h2>Lab 1 進階考卷</h2><p>${lab1.length} 題，專攻 Lab 1 與 HW1 的細節與計算。</p></div>${button('#lab1exam','前往 →')}</div>`:''}<p class="footnote">${cfg.foot}</p>`;
+  const pool=cfg.list(), key=examKey(cfg), M=examStore();
+  const attempts=M.exams[key]||[], draft=M.examDrafts[key];
+  const history = attempts.length ? `<div class="card"><h2>作答紀錄</h2><p class="muted">每次交卷都會保存在這個瀏覽器，可以隨時回來看詳解。</p><div class="table-scroll"><table class="mock-sheet"><thead><tr><th>交卷時間</th><th>分數</th><th>答對</th><th></th></tr></thead><tbody>${attempts.map((a,i)=>`<tr><td>${fmtTime(a.at)}</td><td><b>${percent(a.right,a.total)}</b> 分</td><td>${a.right} / ${a.total}</td><td><button type="button" class="btn alt exam-review" data-i="${i}">查看詳解</button></td></tr>`).join('')}</tbody></table></div></div>` : '';
+  const legacy = !attempts.length && legacyRecord(cfg) ? `<div class="card"><h2>舊的作答紀錄</h2><p class="muted">之前那次交卷只保存了「每題答對或答錯」，沒有保存妳選了哪個選項。下面可以逐題看題目、正確答案和詳解。</p><button type="button" class="btn alt" id="exam-legacy">查看舊紀錄詳解</button></div>` : '';
+  const resume = draft && draft.deadline>Date.now() ? `<div class="card challenge-card"><div><h2>有一份還沒交卷的作答</h2><p>已作答 ${Object.keys(draft.picks||{}).length} / ${draft.items.length} 題，剩餘時間會接著計算。</p></div><button type="button" class="btn" id="exam-resume">繼續作答 →</button></div>` : '';
+  main.innerHTML=title(cfg.eyebrow,cfg.heading,cfg.desc)+resume+`<div class="card challenge-intro"><h2>準備好了嗎？</h2><p>${cfg.intro}</p><div class="exam-facts"><div><strong>${pool.length}</strong><span>道單選題</span></div><div><strong>${cfg.minutes}</strong><span>分鐘</span></div><div><strong>100</strong><span>滿分</span></div></div><button id="go" class="btn">${cfg.start}</button></div>${history}${legacy}${cfg===MOCK_CFG&&lab1.length?`<div class="card challenge-card"><div><h2>Lab 1 進階考卷</h2><p>${lab1.length} 題，專攻 Lab 1 與 HW1 的細節與計算。</p></div>${button('#lab1exam','前往 →')}</div>`:''}<p class="footnote">${cfg.foot}</p>`;
+  main.querySelectorAll('.exam-review').forEach(btn=>btn.onclick=()=>{const a=attempts[+btn.dataset.i];examReview(cfg,unpackQs(cfg,a.items),a.picks||{},a,false);});
+  const lg=document.getElementById('exam-legacy'); if(lg) lg.onclick=()=>legacyReview(cfg);
+  const rs=document.getElementById('exam-resume'); if(rs) rs.onclick=()=>runExam(cfg,unpackQs(cfg,draft.items),{...draft.picks},draft.deadline);
   document.getElementById('go').onclick=()=>{
-    const qs=shuffle(pool).map(q=>({...q,view:shuffle(q.o)})), picks={}, deadline=Date.now()+cfg.minutes*60000;
-    let ended=false;
-    main.innerHTML=`<div class="exam-top"><span id="exam-progress">已作答 0 / ${qs.length}</span><div class="timer" id="tm">${cfg.minutes}:00</div></div>${title(cfg.eyebrow,cfg.running)}${qs.map((q,i)=>qhtml(q,i+1)).join('')}<button class="btn" id="sub">交卷</button><div id="res"></div>`;
-    const tm=document.getElementById('tm'), submit=document.getElementById('sub');
-    const show=()=>{const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));tm.textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(!left)end();};
-    main.querySelectorAll('.q').forEach(box=>box.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
-      box.querySelectorAll('.opt').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');picks[box.dataset.id]=+b.dataset.i;
+    delete M.examDrafts[key];
+    runExam(cfg, shuffle(pool).map(q=>({...q,view:shuffle(q.o)})), {}, Date.now()+cfg.minutes*60000);
+  };
+}
+function runExam(cfg, qs, picks, deadline) {
+  const key=examKey(cfg), M=examStore();
+  let ended=false;
+  const saveDraft=()=>{ if(ended) return; M.examDrafts[key]={items:packQs(qs),picks,deadline}; save(); };
+  saveDraft();
+  main.innerHTML=`<div class="exam-top"><span id="exam-progress">已作答 ${Object.keys(picks).length} / ${qs.length}</span><div class="timer" id="tm">${cfg.minutes}:00</div></div>${title(cfg.eyebrow,cfg.running,'作答會自動暫存；離開這頁再回來，可以從考卷首頁繼續作答。')}${qs.map((q,i)=>qhtml(q,i+1)).join('')}<button class="btn" id="sub">交卷</button>`;
+  const tm=document.getElementById('tm'), submit=document.getElementById('sub');
+  main.querySelectorAll('.q').forEach(box=>{
+    const p=picks[box.dataset.id]; if(p!=null) box.querySelectorAll('.opt')[p]?.classList.add('sel');
+    box.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+      box.querySelectorAll('.opt').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');picks[box.dataset.id]=+b.dataset.i;saveDraft();
       document.getElementById('exam-progress').textContent=`已作答 ${Object.keys(picks).length} / ${qs.length}`;
       submit.dataset.confirm='';submit.textContent='交卷';
-    }));
-    function end(){
-      if(ended)return;ended=true;clearInterval(timer);submit.remove();tm.textContent='已交卷';let right=0;const misses=new Set();
-      const rows=[];
-      main.querySelectorAll('.q').forEach((box,i)=>{const q=qs.find(x=>x.id===box.dataset.id), p=picks[q.id],ok=p!=null&&!!q.view[p][2];if(ok)right++;else misses.add(q.c);record(q,ok);reveal(box,q,p);
-        const x=explainOf(q), s=secs[q.c];
-        rows.push(`<tr class="${ok?'r-ok':'r-no'}"><td><a href="#mock" data-jump="${i}">第 ${i+1} 題</a></td><td>${ok?'✓ 答對':p==null?'— 未答':'✕ 答錯'}</td><td>${x?`<span class="src-tag">${e(x.tag)}</span> ${e(x.src)}`:''}</td><td>${e(s.u.title)} / ${e(s.t)}</td></tr>`);});
-      document.getElementById('res').innerHTML=`<div class="card result-card"><div class="result-number">${percent(right,qs.length)}<small> 分</small></div><h2>${cfg.done}</h2><p>答對 ${right} / ${qs.length} 題</p><button id="mock-retry" class="btn alt">${cfg.retry}</button>${button('#report','查看全部弱點 →')}</div><div class="card"><h2>逐題對照：出處與對錯</h2><p class="muted">點題號可跳到該題，看詳解與出處。</p><div class="table-scroll"><table class="mock-sheet"><thead><tr><th>題號</th><th>結果</th><th>出處</th><th>考點</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div><div class="card"><h2>本次待加強考點</h2>${weakList([...misses])}</div>`;
-      document.querySelectorAll('.mock-sheet [data-jump]').forEach(a=>a.onclick=ev=>{ev.preventDefault();const t=main.querySelectorAll('.q')[+a.dataset.jump];t&&t.scrollIntoView({behavior:'smooth',block:'start'});});
-      document.getElementById('mock-retry').onclick=()=>mockPage(cfg);nav();document.getElementById('res').scrollIntoView({behavior:'smooth'});
-    }
-    submit.onclick=()=>{const remaining=qs.length-Object.keys(picks).length;if(remaining&&!submit.dataset.confirm){submit.dataset.confirm='1';submit.textContent=`尚有 ${remaining} 題未答，再按一次交卷`;}else end();};
-    timer=setInterval(show,1000);show();scrollTo(0,0);
-  };
+    });
+  });
+  const show=()=>{const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));tm.textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;if(!left)end();};
+  function end(){
+    if(ended)return;ended=true;clearInterval(timer);
+    let right=0; qs.forEach(q=>{const p=picks[q.id],ok=p!=null&&!!q.view[p][2];if(ok)right++;record(q,ok);});
+    const attempt={at:Date.now(),items:packQs(qs),picks:{...picks},right,total:qs.length};
+    M.exams[key]=[attempt].concat(M.exams[key]||[]).slice(0,10); delete M.examDrafts[key]; save();
+    examReview(cfg,qs,picks,attempt,true);
+  }
+  submit.onclick=()=>{const remaining=qs.length-Object.keys(picks).length;if(remaining&&!submit.dataset.confirm){submit.dataset.confirm='1';submit.textContent=`尚有 ${remaining} 題未答，再按一次交卷`;}else end();};
+  timer=setInterval(show,1000);show();scrollTo(0,0);
+}
+function examResultTable(qs, picks) {
+  return qs.map((q,i)=>{const p=picks[q.id],ok=p!=null&&!!q.view[p][2],x=explainOf(q),s=secs[q.c];
+    return `<tr class="${ok?'r-ok':'r-no'}"><td><a href="#" data-jump="${i}">第 ${i+1} 題</a></td><td>${ok?'✓ 答對':p==null?'— 未答':'✕ 答錯'}</td><td>${x?`<span class="src-tag">${e(x.tag)}</span> ${e(x.src)}`:''}</td><td>${e(s.u.title)} / ${e(s.t)}</td></tr>`;}).join('');
+}
+function bindJumps() {
+  main.querySelectorAll('.mock-sheet [data-jump]').forEach(a=>a.onclick=ev=>{ev.preventDefault();const t=main.querySelectorAll('.q')[+a.dataset.jump];t&&t.scrollIntoView({behavior:'smooth',block:'start'});});
+}
+function examReview(cfg, qs, picks, attempt, fresh) {
+  const misses=new Set(qs.filter(q=>{const p=picks[q.id];return !(p!=null&&q.view[p][2]);}).map(q=>q.c));
+  main.innerHTML=`<div class="exam-top"><span>${fresh?'剛交卷':'交卷時間 '+fmtTime(attempt.at)}</span><div class="timer">已交卷</div></div>${title(cfg.eyebrow,cfg.heading+'｜詳解')}<div id="res"><div class="card result-card"><div class="result-number">${percent(attempt.right,attempt.total)}<small> 分</small></div><h2>${cfg.done}</h2><p>答對 ${attempt.right} / ${attempt.total} 題 · 這次作答已保存，之後可從考卷首頁「作答紀錄」回來看</p><button id="mock-retry" class="btn alt">${cfg.retry}</button><button id="exam-back" class="btn alt">回考卷首頁</button>${button('#report','查看全部弱點 →')}</div><div class="card"><h2>逐題對照：出處與對錯</h2><p class="muted">點題號可跳到該題，看詳解與出處。</p><div class="table-scroll"><table class="mock-sheet"><thead><tr><th>題號</th><th>結果</th><th>出處</th><th>考點</th></tr></thead><tbody>${examResultTable(qs,picks)}</tbody></table></div></div><div class="card"><h2>這次待加強考點</h2>${weakList([...misses])}</div></div>${qs.map((q,i)=>qhtml(q,i+1)).join('')}`;
+  main.querySelectorAll('.q').forEach(box=>{const q=qs.find(x=>x.id===box.dataset.id);reveal(box,q,picks[q.id]);});
+  bindJumps();
+  document.getElementById('mock-retry').onclick=()=>{delete examStore().examDrafts[examKey(cfg)];runExam(cfg,shuffle(cfg.list()).map(q=>({...q,view:shuffle(q.o)})),{},Date.now()+cfg.minutes*60000);};
+  document.getElementById('exam-back').onclick=()=>mockPage(cfg);
+  nav(); scrollTo(0,0);
+}
+function legacyReview(cfg) {
+  const qs=legacyRecord(cfg).map(q=>({...q,view:q.o}));
+  const right=qs.filter(q=>store[q.id].ok).length;
+  main.innerHTML=`${title(cfg.eyebrow,cfg.heading+'｜舊紀錄詳解','這份紀錄只保存了每題的對錯；正確答案固定顯示在 A，選項順序與當時不同。')}<div class="card result-card"><div class="result-number">${percent(right,qs.length)}<small> 分</small></div><h2>舊的作答紀錄</h2><p>答對 ${right} / ${qs.length} 題（最後一次作答）</p><button id="exam-back" class="btn alt">回考卷首頁</button></div><div class="card"><h2>逐題對照</h2><div class="table-scroll"><table class="mock-sheet"><thead><tr><th>題號</th><th>結果</th><th>出處</th><th>考點</th></tr></thead><tbody>${qs.map((q,i)=>{const ok=store[q.id].ok,x=explainOf(q),s=secs[q.c];return `<tr class="${ok?'r-ok':'r-no'}"><td><a href="#" data-jump="${i}">第 ${i+1} 題</a></td><td>${ok?'✓ 答對':'✕ 答錯'}</td><td>${x?`<span class="src-tag">${e(x.tag)}</span> ${e(x.src)}`:''}</td><td>${e(s.u.title)} / ${e(s.t)}</td></tr>`;}).join('')}</tbody></table></div></div>${qs.map((q,i)=>qhtml(q,i+1)).join('')}`;
+  main.querySelectorAll('.q').forEach((box,i)=>{const q=qs[i];reveal(box,q,store[q.id].ok?0:null);if(!store[q.id].ok){const vd=box.querySelector('.vd');vd.textContent='當時答錯';}});
+  bindJumps(); document.getElementById('exam-back').onclick=()=>mockPage(cfg); scrollTo(0,0);
 }
 function report() {
   main.innerHTML=title('依作答紀錄整理','弱點清單','從答錯的考點回到觀念卡，做完該考點的獨立加練題組。')+`<div class="card"><div class="section-heading"><h2>待加強觀念</h2><span>${weakCount()} 個</span></div>${weakList()}</div><div class="card"><h2>各單元學習熟練度</h2>${units.map(u=>{const qs=u.qs.concat(extras.filter(q=>secs[q.c].u.id===u.id)), answered=qs.filter(q=>store[q.id]), ok=answered.filter(q=>store[q.id].ok).length;return `<div class="mastery"><div><span>${u.id}. ${u.title}</span><span>答對 ${ok}/${qs.length} · 已答 ${answered.length}</span></div>${bar(ok,qs.length)}</div>`;}).join('')}</div><div class="card settings"><h2>本機學習紀錄</h2><p>作答、進度和螢光筆儲存在瀏覽器 localStorage。換瀏覽器或清除網站資料會失去這些紀錄。</p><button id="clear-answers" class="btn alt">清除作答與進度</button></div>`;
@@ -547,6 +596,7 @@ function route() {
   nav();h==='mindmap'&&window.MECEPage?MECEPage.render(main):h==='report'?report():h==='mock'?mockPage():h==='lab1exam'&&lab1.length?mockPage(LAB1_CFG):h==='comments'?commentsPage():home();
 }
 menu.onclick=()=>{const open=side.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));};
+document.addEventListener('click',ev=>{const a=ev.target.closest('a[href="#mock"],a[href="#lab1exam"]');if(a&&!a.dataset.jump&&a.getAttribute('href')===location.hash){ev.preventDefault();route();}});
 addEventListener('hashchange',()=>{ if(window.UserTools&&UserTools.guardNav()) return; route(); });
 window.MISApp={getKey:()=>KEY,route,rerender:()=>{const y=scrollY;route();scrollTo(0,y);}};
 route();
